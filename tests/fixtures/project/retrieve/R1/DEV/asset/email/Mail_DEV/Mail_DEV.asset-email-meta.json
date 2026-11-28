@@ -1,0 +1,6 @@
+{
+    "customerKey": "Mail_DEV",
+    "name": "Mail_DEV",
+    "assetType": { "name": "htmlemail" },
+    "r__folder_Path": "Content Builder/Sub"
+}

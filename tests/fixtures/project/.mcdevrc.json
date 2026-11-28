@@ -1,10 +1,10 @@
 {
     "credentials": {
         "R1": {
-            "eid": 510004860,
+            "eid": 1000000,
             "businessUnits": {
-                "DEV": 510007949,
-                "Randstad_EUN": 510006850
+                "DEV": 1000001,
+                "QA": 1000002
             }
         }
     },
@@ -18,6 +18,7 @@
                 "onlyCBbyKey": "off",
                 "noMidDependentCode": "off",
                 "throwsOnPurpose": "error",
+                "noSelectStar": "error",
                 "overrides": [
                     {
                         "type": ["journey"],
@@ -36,6 +37,7 @@
                 "onlyCBbyKey": "error",
                 "noMidDependentCode": "error",
                 "throwsOnPurpose": "error",
+                "noSelectStar": "error",
                 "overrides": [
                     {
                         "type": ["journey"],
@@ -54,6 +56,7 @@
                 "onlyCBbyKey": "error",
                 "noMidDependentCode": "error",
                 "throwsOnPurpose": "error",
+                "noSelectStar": "error",
                 "overrides": [
                     {
                         "type": ["journey"],

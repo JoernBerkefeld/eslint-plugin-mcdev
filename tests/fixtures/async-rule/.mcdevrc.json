@@ -1,0 +1,1 @@
+{ "options": { "validation": { "deploy": { "noGuidKeys": "error", "myRule": "error", "grayRule": "error" } } } }

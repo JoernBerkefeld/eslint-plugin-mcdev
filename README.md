@@ -1,37 +1,11 @@
 # eslint-plugin-mcdev
 
-Run your SFMC [mcdev](https://github.com/Accenture/sfmc-devtools) metadata validation rules — your project's `.mcdev-validations.js` **plus mcdev's built-in defaults** — as ESLint diagnostics. This lets the exact same rules that run during `mcdev deploy` / `mcdev retrieve` also run in **CI/CD** and, through the standard **ESLint VS Code extension**, live in the editor.
+Run your SFMC [mcdev](https://github.com/Accenture/sfmc-devtools) validation rules as ESLint diagnostics: your project's `.mcdev-validations.js` plus mcdev's built-in rules. The rules that guard `mcdev retrieve` and `mcdev deploy` then also run:
 
-The plugin does **not** re-implement your rules. It reconstructs mcdev's `(definition, item, targetDir, codeExtractItemArr, Util)` contract from each metadata file on disk and calls your rules unchanged.
+- in **CI/CD**, as a check on every pull request (GitHub, GitLab, Bitbucket, anything that can run `npx eslint`)
+- in **VS Code**, live in the editor through the standard ESLint extension
 
-## How it works
-
-mcdev validation rules are pure functions over **parsed metadata objects**, not over source text/AST. ESLint is text/AST-based. The bridge is an ESLint **processor** that:
-
-1. Claims `retrieve/**/*-meta.json` and `deploy/**/*-meta.json` files.
-2. Derives `type`, `bu`, `cred`, `targetDir`, and `key` from the file path.
-3. Loads sibling code files (`.html` / `.amp` / `.ssjs`) into the `codeExtractItemArr` shape for `asset` rules.
-4. Merges your `.mcdev-validations.js` rules over mcdev's defaults (`Object.assign({}, defaultRules, customRules)`), reads per-rule severity from `.mcdevrc.json`, and runs each enabled rule's `passed()`.
-5. Emits one ESLint message per failing rule at line 1 of the metadata file, using the rule's `failedMsg`.
-
-Each metadata JSON file is one lint target; each failing validation rule is one ESLint message.
-
-### On-disk layout it expects
-
-```
-retrieve/<cred>/<bu>/<type>/<key>.<type>[-<subtype>]-meta.json
-retrieve/<cred>/<bu>/asset/block/<key>.asset-block-meta.json  (+ sibling .html/.amp/.ssjs)
-```
-
-- `type` = folder segment right after the BU.
-- `bu` = segment before the type folder.
-- `targetDir` = path up to and including the BU folder (rules read the last segment via `buSuffixMap`).
-
-## Requirements
-
-- Node.js `>=22` (the processor loads `.mcdev-validations.js` synchronously via Node's synchronous `require()` of ESM).
-- ESLint `>=9` (flat config).
-- `mcdev` `>=9` installed in the project (used as a peer dependency for its type definitions, default rules, and `Util`).
+The plugin does not re-implement your rules. It rebuilds mcdev's `(definition, item, targetDir, codeExtractItemArr, Util)` call from each metadata file on disk and calls your rules unchanged.
 
 ## Install
 
@@ -39,42 +13,52 @@ retrieve/<cred>/<bu>/asset/block/<key>.asset-block-meta.json  (+ sibling .html/.
 npm install --save-dev eslint-plugin-mcdev eslint mcdev
 ```
 
-## Usage — flat config
+Requirements:
 
-Add the recommended preset to your `eslint.config.js` (or `eslint.config.mjs`):
+- Node.js `>=22.12` (the rules file is loaded with Node's synchronous `require()` of ES modules; mcdev 10 itself needs `^22.22.2 || >=24.15.0`)
+- ESLint `>=9` (flat config)
+- `mcdev` `>=9` installed in the project
 
-```js
-import mcdev from 'eslint-plugin-mcdev';
+## Usage
 
-export default [
-    // ... your other configs
-    ...mcdev.configs.recommended,
-];
-```
-
-The preset wires the processor to `**/retrieve/**/*-meta.json` and `**/deploy/**/*-meta.json`.
-
-### Manual wiring
-
-If you need custom file globs, reference the processor directly:
+Add the preset to your `eslint.config.js` (or `eslint.config.mjs`). In a project created by `mcdev init`, append it to the generated config:
 
 ```js
 import mcdev from 'eslint-plugin-mcdev';
 
 export default [
-    {
-        files: ['**/retrieve/**/*-meta.json'],
-        plugins: { mcdev },
-        processor: 'mcdev/mcdev',
-    },
+  // ... your other configs
+  ...mcdev.configs.recommended,
 ];
 ```
 
-## Validation method (strictness)
+The preset runs on `**/retrieve/**/*-meta.json` and `**/deploy/**/*-meta.json`. For other globs, reference the processor directly:
 
-mcdev applies different severities per **method** (`retrieve`, `buildDefinition`, `deploy`) in `.mcdevrc.json` → `options.validation.<method>` with `type`-based overrides.
+```js
+import mcdev from 'eslint-plugin-mcdev';
 
-This plugin reads a dedicated **`eslint`** method. If `options.validation.eslint` is **not** defined, it falls back to **`deploy`** (the strictest built-in method, matching what blocks a deploy). This lets you start with zero extra config and later tune ESLint strictness independently from your deploy gate:
+export default [
+  {
+    files: ['**/retrieve/**/*-meta.json'],
+    plugins: { mcdev },
+    processor: 'mcdev/mcdev',
+  },
+];
+```
+
+Then run:
+
+```bash
+npx eslint "retrieve/**/*-meta.json"
+```
+
+## Which rules run, and how strict
+
+Severities come from `.mcdevrc.json`, exactly like in mcdev: `options.validation.<method>` with optional `overrides` per metadata type.
+
+- The plugin reads the method **`eslint`**.
+- If there is no `options.validation.eslint` block, it uses **`deploy`**.
+- If an `eslint` block exists, only that block counts. A rule that is set under `deploy` but missing under `eslint` does not run.
 
 ```jsonc
 {
@@ -82,87 +66,172 @@ This plugin reads a dedicated **`eslint`** method. If `options.validation.eslint
     "validation": {
       "deploy": {
         "noGuidKeys": "error",
-        "keySuffix": "error"
+        "keySuffix": "error",
       },
-      // optional: overrides just for ESLint; omit this block to reuse "deploy"
+      // optional: only add this block if ESLint should be stricter or looser than deploy
       "eslint": {
         "noGuidKeys": "warn",
-        "keySuffix": "error"
-      }
-    }
-  }
-}
-```
-
-Severities map to ESLint as: `error` and `fix` → error, everything else (`warn`) → warning, `off` / unset → skipped.
-
-## CI / CD
-
-Lint only committed metadata. `deploy/` is typically git-ignored, so it will not exist in CI — point ESLint at `retrieve/`:
-
-```bash
-# fail the pipeline on any error-severity mcdev validation
-npx eslint "retrieve/**/*-meta.json"
-```
-
-`error`-severity rules exit non-zero; `warn`-severity rules report but do not fail unless you run ESLint with `--max-warnings 0`. Tune per-stage strictness through `options.validation.eslint` (or `deploy`) in `.mcdevrc.json` — see [Validation method](#validation-method-strictness).
-
-## VS Code
-
-No custom extension is needed — this works through the standard **[ESLint extension](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint)**. Because the plugin validates JSON files, tell the extension to lint JSON in your workspace `.vscode/settings.json`:
-
-```json
-{
-    "eslint.validate": ["javascript", "json"],
-    "eslint.useFlatConfig": true
-}
-```
-
-With this in place, opening a `*-meta.json` file under `retrieve/` or `deploy/` surfaces mcdev validation failures inline as Problems.
-
-> If you also use the [SFMC Language extension](https://marketplace.visualstudio.com/items?itemName=joernberkefeld.sfmc-language), it already contributes an `eslint.validate` default that includes `json` — so no manual setting is needed. But note that a hand-written `eslint.validate` array in your own `settings.json` **replaces** the contributed default (VS Code does not merge them), so if you set it yourself you must include `"json"` for this plugin to run.
-
-## Using alongside eslint-plugin-sfmc
-
-[`eslint-plugin-sfmc`](https://www.npmjs.com/package/eslint-plugin-sfmc) and this plugin coexist without a processor conflict — they claim different files (`*.amp` / `*.ssjs` / `*.html` vs `*-meta.json`) and use different processor IDs.
-
-One thing to watch: mcdev retrieves asset code as sibling **`.html` / `.amp` / `.ssjs`** files inside `retrieve/`. `eslint-plugin-sfmc`'s default globs (`**/*.html`, `**/*.amp`, `**/*.ssjs`) match those retrieved files too, so it will lint mcdev's generated output — usually duplicated across BUs and not fixable in `retrieve/`. Scope `eslint-plugin-sfmc` to your authored source so it does not lint the retrieved copies:
-
-```js
-import sfmc from 'eslint-plugin-sfmc';
-import mcdev from 'eslint-plugin-mcdev';
-
-export default [
-    // eslint-plugin-sfmc: your authored source only (adjust to your layout)
-    {
-        files: ['src/**/*.{amp,ssjs,html}'],
-        // spread the sfmc rules/processor you use, e.g. ...sfmc.configs.recommended (re-scoped)
+        "keySuffix": "error",
+      },
     },
-    // eslint-plugin-mcdev: owns the retrieved/deployed metadata
-    ...mcdev.configs.recommended,
-];
+  },
+}
 ```
 
-If you prefer using `sfmc.configs.recommended` as-is (which targets `**/*.amp` etc.), add per-config `ignores: ['retrieve/**', 'deploy/**']` to the sfmc blocks. Avoid a top-level `{ ignores: ['retrieve/**'] }` object with no `files` key — that is a **global** ignore and would also disable `eslint-plugin-mcdev` on `retrieve/`.
+| Setting in `.mcdevrc.json` | ESLint result                                        |
+| -------------------------- | ---------------------------------------------------- |
+| `error`                    | error                                                |
+| `fix`                      | error (the plugin reports, it does not change files) |
+| `warn`                     | warning                                              |
+| `off` or not set           | rule does not run                                    |
+
+A rule from `.mcdev-validations.js` that has no setting anywhere in the active block is named once on stderr, so a forgotten rule does not go unnoticed. Set it to `"off"` to silence the notice.
+
+## What your rules receive
+
+| Argument             | Value                                                                   |
+| -------------------- | ----------------------------------------------------------------------- |
+| `definition`         | mcdev's type definition, found through the `<type>` in the file name    |
+| `item`               | the parsed `*-meta.json`                                                |
+| `targetDir`          | path up to the business unit folder, for example `retrieve/<cred>/<bu>` |
+| `codeExtractItemArr` | the code files mcdev stored for the item (see below)                    |
+| `Util`               | mcdev's `Util`                                                          |
+
+Code files are collected the way mcdev hands them to rules during `retrieve`:
+
+- Files next to the JSON with the same name and another extension, for example `<key>.query-meta.sql`, `<key>.script-meta.ssjs` or `<key>.asset-block-meta.html`.
+- For assets stored in their own folder (`asset/<subtype>/<key>/`), every code file in that folder and in its `blocks/` subfolder, for example `views.html.content.asset-email-meta.html`.
+- Assets always get an array (empty when there is no code). Other types get `null` when they have no code file.
+- Binary assets (images, documents and so on) are not read.
 
 ## What gets reported
 
-| Rule outcome | ESLint result |
-| --- | --- |
-| `passed()` returns `true` | nothing |
-| `passed()` returns `false` | message with severity from `.mcdevrc.json` (`error` or `fix` → error, otherwise warning) |
-| `passed()` returns `null` (filter) | warning: "Item would be filtered out during deploy: …" |
-| rule throws | warning (rule name + error message), never crashes the lint run |
-| severity is `off` / rule not configured | skipped |
-| invalid JSON | single `mcdev/parse-error` |
-| unknown metadata `type` | nothing |
+| Situation                                                                                       | ESLint result                                                      |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `passed()` returns `true`                                                                       | nothing                                                            |
+| `passed()` returns `false`                                                                      | error or warning, see the table above                              |
+| `passed()` returns `null`                                                                       | warning: "Item would be filtered out during deploy: …"             |
+| a rule throws                                                                                   | error on that file, with the rule name and the error text          |
+| `.mcdev-validations.js` cannot be loaded (syntax error, missing import, no `validation` export) | error `mcdev/rules-file-error` on every linted file                |
+| `validation()` throws                                                                           | error `mcdev/rules-file-error` on that file                        |
+| `validation()` or `passed()` returns a Promise                                                  | error; the plugin runs synchronously, so rules must be synchronous |
+| `.mcdevrc.json` is not valid JSON                                                               | error `mcdev/config-error`                                         |
+| metadata file is not valid JSON                                                                 | error `mcdev/parse-error`                                          |
 
-Message rule IDs are `mcdev/<ruleName>` (e.g. `mcdev/keySuffix`, `mcdev/noGuidKeys`).
+Rule IDs are `mcdev/<ruleName>`, for example `mcdev/keySuffix`. Messages point at the item's key field. A rule's `console.log` output is sent to stderr, so `--format json` output stays valid.
 
-## Notes
+These cases report nothing, so check them when a run is unexpectedly green:
 
-- Your `.mcdev-validations.js` does **not** need any changes — it is consumed as-is with mcdev's real `Util` passed in.
-- Autofix (`fix()`) is not wired into ESLint `--fix` yet; this release is read-only validation. Because of that, a rule configured as `"fix"` in `.mcdevrc.json` is reported as an **error** (not silently auto-fixed).
+- No `.mcdevrc.json` above the file, or no `options.validation.eslint` / `options.validation.deploy` block in it.
+- The file is not below `retrieve/` or `deploy/`, or its type is unknown to the installed mcdev.
+- Only warnings were found: ESLint exits with 0 unless you add `--max-warnings 0`.
+
+## Run it on every pull request
+
+Use the same command everywhere and lint the whole `retrieve/` folder. It takes seconds even for thousands of files.
+
+```bash
+npx eslint "retrieve/**/*-meta.json" --max-warnings 0
+```
+
+Two things to avoid:
+
+- **Do not lint only the changed files.** A result also depends on the item's code files, on `.mcdev-validations.js` and on `.mcdevrc.json`. A pull request that only changes an `.html` file or the rules would lint nothing and pass.
+- **Do not use `--cache`.** ESLint's cache only looks at the JSON file, for the same reason.
+
+Drop `--max-warnings 0` if warnings should not block the merge.
+
+### GitHub Actions
+
+`.github/workflows/mcdev-validation.yml`:
+
+```yaml
+name: mcdev validation
+on:
+  pull_request:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx eslint "retrieve/**/*-meta.json" --max-warnings 0
+```
+
+`setup-node` registers an ESLint problem matcher, so findings appear as annotations in the pull request. To block merging, mark the `validate` job as a required status check in the branch protection rule.
+
+### GitLab CI
+
+`.gitlab-ci.yml`, with findings shown in the merge request widget through a Code Quality report (`npm install --save-dev eslint-formatter-gitlab`):
+
+```yaml
+mcdev-validation:
+  image: node:24
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - npm ci
+    - npx eslint "retrieve/**/*-meta.json" --max-warnings 0 --format gitlab
+  artifacts:
+    when: always
+    reports:
+      codequality: gl-codequality.json
+```
+
+The job also runs on the default branch, because GitLab compares the merge request's report with the one from the target branch. The widget lists only findings the merge request adds; the job log lists all of them. To block merging, enable "Pipelines must succeed" in the project's merge request settings.
+
+### Bitbucket Pipelines
+
+`bitbucket-pipelines.yml`, with findings shown as failed tests of the pipeline (`npm install --save-dev eslint-formatter-junit`):
+
+```yaml
+image: node:24
+pipelines:
+  pull-requests:
+    '**':
+      - step:
+          name: mcdev validation
+          script:
+            - npm ci
+            - npx eslint "retrieve/**/*-meta.json" --max-warnings 0 --format junit --output-file test-results/eslint.xml
+```
+
+Bitbucket picks up JUnit files in `test-results/` on its own and lists the findings in the Tests tab of the pipeline; with `--output-file` they are not printed to the log. To block merging, add a merge check that requires a passing build.
+
+## VS Code
+
+No extra extension is needed, only the standard [ESLint extension](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint). Tell it to lint JSON in `.vscode/settings.json` (keep any other languages you already list there):
+
+```json
+{
+  "eslint.validate": ["javascript", "json"]
+}
+```
+
+- Edits to an existing `.mcdevrc.json` are picked up right away.
+- After editing `.mcdev-validations.js`, run "ESLint: Restart ESLint Server". Node cannot reload a module that is already loaded.
+- The [SFMC Language extension](https://marketplace.visualstudio.com/items?itemName=joernberkefeld.sfmc-language) already adds `json` to `eslint.validate`. A hand-written `eslint.validate` in your own settings replaces that default, so include `"json"` there.
+
+## Using it with eslint-plugin-sfmc
+
+[`eslint-plugin-sfmc`](https://www.npmjs.com/package/eslint-plugin-sfmc) and this plugin work side by side: they claim different files (`*.amp` / `*.ssjs` / `*.html` versus `*-meta.json`).
+
+Avoid a top-level `{ ignores: ['retrieve/**'] }` object without a `files` key in your ESLint config. That is a global ignore and also switches this plugin off for `retrieve/`. Put `ignores` inside the config objects it is meant for.
+
+## Differences from mcdev
+
+- **Code is always passed.** mcdev hands code to rules during `retrieve` only; during `deploy` and `buildDefinition` rules get `null`. The plugin reads the code files for every linted file, so code rules also run on `deploy/`.
+- **A rule that throws is an error.** mcdev logs the error and continues with the item.
+- **No autofix.** `fix()` is not connected to `eslint --fix`.
+- **Synchronous rules only.** mcdev awaits `validation()` and `passed()`; an ESLint processor cannot.
+- **Built-in rules are a copy.** `noGuidKeys`, `noRootFolder` and `noAmpscriptHtmlTag` are mirrored from mcdev, and a test compares them with the installed mcdev on every run.
 
 ## License
 

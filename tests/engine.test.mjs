@@ -52,17 +52,11 @@ test('parseMetaPath infers type, subType, bu, cred, key, targetDir', () => {
 });
 
 test('parseMetaPath handles single-token type (journey)', () => {
-    const file = fixture(
-        'retrieve',
-        'R1',
-        'DEV',
-        'journey',
-        'RS_NotificationEmail.journey-meta.json',
-    );
+    const file = fixture('retrieve', 'R1', 'DEV', 'journey', 'NotificationEmail.journey-meta.json');
     const info = parseMetaPath(file);
     assert.equal(info.type, 'journey');
     assert.equal(info.subType, null);
-    assert.equal(info.key, 'RS_NotificationEmail');
+    assert.equal(info.key, 'NotificationEmail');
 });
 
 test('parseMetaPath returns null for non-meta files', () => {
@@ -84,7 +78,7 @@ test('collectCodeExtractItems reads sibling code file', () => {
     assert.equal(codeArray.length, 1);
     assert.equal(codeArray[0].fileExt, 'html');
     assert.equal(codeArray[0].fileName, 'Foo_DEV');
-    assert.deepEqual(codeArray[0].subFolder, ['asset', 'block']);
+    assert.equal(codeArray[0].subFolder, null);
     assert.ok(codeArray[0].content.includes('ContentBlockById'));
 });
 
@@ -101,7 +95,7 @@ test('getValidationConfig applies type overrides (journey noGuidKeys off)', () =
 
 test('failing journey reports keySuffix as error (deploy)', () => {
     const messages = lint(
-        fixture('retrieve', 'R1', 'DEV', 'journey', 'RS_NotificationEmail.journey-meta.json'),
+        fixture('retrieve', 'R1', 'DEV', 'journey', 'NotificationEmail.journey-meta.json'),
         'deploy',
     );
     const keySuffix = messages.find((m) => m.ruleId === 'mcdev/keySuffix');
@@ -187,25 +181,19 @@ test('GUID key + root folder are flagged (deploy)', () => {
     assert.ok(ids.includes('mcdev/noRootFolder'));
 });
 
-test('rule exceptions are caught and surfaced as a warning (not a crash)', () => {
+test('rule exceptions are reported as an error (not a crash, not a pass)', () => {
     const messages = lint(
         fixture('retrieve', 'R1', 'DEV', 'dataExtension', 'Throwing_DEV.dataExtension-meta.json'),
         'deploy',
     );
     const thrown = messages.find((m) => m.ruleId === 'mcdev/throwsOnPurpose');
     assert.ok(thrown, 'expected the throwing rule to be reported');
-    assert.equal(thrown.severity, 1);
+    assert.equal(thrown.severity, 2);
     assert.match(thrown.message, /threw an error/);
 });
 
 test('invalid JSON produces a single parse-error message', () => {
-    const file = fixture(
-        'retrieve',
-        'R1',
-        'DEV',
-        'journey',
-        'RS_NotificationEmail.journey-meta.json',
-    );
+    const file = fixture('retrieve', 'R1', 'DEV', 'journey', 'NotificationEmail.journey-meta.json');
     clearRcCache();
     clearCustomFunctionCache();
     const messages = runValidation(file, '{ not valid json', { method: 'deploy' });
@@ -224,13 +212,7 @@ test('unknown metadata type returns no messages', () => {
 test('no explicit method uses the "eslint" config block when present', () => {
     clearRcCache();
     clearCustomFunctionCache();
-    const file = fixture(
-        'retrieve',
-        'R1',
-        'DEV',
-        'journey',
-        'RS_NotificationEmail.journey-meta.json',
-    );
+    const file = fixture('retrieve', 'R1', 'DEV', 'journey', 'NotificationEmail.journey-meta.json');
     const messages = runValidation(file, fs.readFileSync(file, 'utf8'));
     const keySuffix = messages.find((m) => m.ruleId === 'mcdev/keySuffix');
     assert.ok(keySuffix, 'keySuffix message expected via the eslint method');
@@ -241,15 +223,9 @@ test('no explicit method uses the "eslint" config block when present', () => {
 test('"fix" severity is reported as an ESLint error (2)', () => {
     clearRcCache();
     clearCustomFunctionCache();
-    // RS_NotificationEmail does not end in the "_DEV" suffix -> keySuffix fails.
+    // NotificationEmail does not end in the "_DEV" suffix -> keySuffix fails.
     // keySuffix is "fix" in the eslint block, which must surface as an error (2).
-    const file = fixture(
-        'retrieve',
-        'R1',
-        'DEV',
-        'journey',
-        'RS_NotificationEmail.journey-meta.json',
-    );
+    const file = fixture('retrieve', 'R1', 'DEV', 'journey', 'NotificationEmail.journey-meta.json');
     // no method -> eslint block; keySuffix is "fix" there
     const messages = runValidation(file, fs.readFileSync(file, 'utf8'));
     const keySuffix = messages.find((m) => m.ruleId === 'mcdev/keySuffix');

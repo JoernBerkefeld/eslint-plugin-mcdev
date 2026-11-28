@@ -53,7 +53,7 @@ test('Linter.verify runs the processor and yields mcdev messages', () => {
         'R1',
         'DEV',
         'journey',
-        'RS_NotificationEmail.journey-meta.json',
+        'NotificationEmail.journey-meta.json',
     );
     const linter = new Linter();
     const messages = linter.verify(

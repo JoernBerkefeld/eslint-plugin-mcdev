@@ -13,7 +13,7 @@
  * @returns {object} validation rule list
  */
 export function validation(definition, item, targetDir, codeExtractItemArr, Util) {
-    const buSuffixMap = { DEV: '_DEV', Randstad_EUN: '_RS' };
+    const buSuffixMap = { DEV: '_DEV', QA: '_QA' };
     const targetDirParts = targetDir.includes('/') ? targetDir.split('/') : targetDir.split('\\');
     const bu = targetDirParts.pop() || '';
     const suffix = buSuffixMap[bu];
@@ -49,6 +49,21 @@ export function validation(definition, item, targetDir, codeExtractItemArr, Util
                 }
                 return true;
             },
+        },
+        noSelectStar: {
+            failedMsg: 'SELECT * is not allowed in queries.',
+            /** @returns {boolean} passed */
+            passed: function () {
+                if (definition.type !== 'query' || !Array.isArray(codeExtractItemArr)) {
+                    return true;
+                }
+                return codeExtractItemArr.every((code) => !/select\s+\*/i.test(code.content));
+            },
+        },
+        notConfiguredAnywhere: {
+            failedMsg: 'never reported because no severity is set',
+            /** @returns {boolean} passed */
+            passed: () => false,
         },
         throwsOnPurpose: {
             failedMsg: 'should never be shown',
