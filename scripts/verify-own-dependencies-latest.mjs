@@ -40,6 +40,7 @@ export const OWNED_PACKAGES = [
     'sfmc-handlebars-parser',
     'sfmc-language-lsp',
     'sfmc-sdk',
+    'sfmc-sql-data',
     'ssjs-data',
     'waba-devtools',
 ];
