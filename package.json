@@ -1,6 +1,6 @@
 {
     "name": "eslint-plugin-mcdev",
-    "version": "0.1.1",
+    "version": "0.2.0",
     "description": "ESLint plugin that runs SFMC mcdev metadata validation rules (.mcdev-validations.js + built-in defaults) against retrieve/deploy JSON in CI and VS Code",
     "type": "module",
     "main": "lib/index.js",
@@ -55,7 +55,7 @@
         "globals": "^17.7.0",
         "husky": "^9.1.7",
         "lint-staged": "^17.0.8",
-        "mcdev": "^10.3.0",
+        "mcdev": "^10.3.2",
         "prettier": "^3.9.4"
     },
     "lint-staged": {

@@ -1,5 +1,7 @@
 # eslint-plugin-mcdev
 
+<img src="https://raw.githubusercontent.com/JoernBerkefeld/eslint-plugin-mcdev/main/images/eslint-plugin-mcdev-256.png" alt="eslint-plugin-mcdev logo" width="128" height="128">
+
 Run your SFMC [mcdev](https://github.com/Accenture/sfmc-devtools) validation rules as ESLint diagnostics: your project's `.mcdev-validations.js` plus mcdev's built-in rules. The rules that guard `mcdev retrieve` and `mcdev deploy` then also run:
 
 - in **CI/CD**, as a check on every pull request (GitHub, GitLab, Bitbucket, anything that can run `npx eslint`)
