@@ -12,14 +12,17 @@ The plugin does not re-implement your rules. It rebuilds mcdev's `(definition, i
 ## Install
 
 ```bash
-npm install --save-dev eslint-plugin-mcdev eslint mcdev
+npm install --save-dev --save-exact mcdev@10.3.2
+npm install --save-dev eslint eslint-plugin-mcdev
 ```
+
+Replace `10.3.2` with the `version` from your `.mcdevrc.json`. Both have to be the same, see [The mcdev version has to match](#the-mcdev-version-has-to-match).
 
 Requirements:
 
 - Node.js `>=22.12` (the rules file is loaded with Node's synchronous `require()` of ES modules; mcdev 10 itself needs `^22.22.2 || >=24.15.0`)
 - ESLint `>=9` (flat config)
-- `mcdev` `>=9` installed in the project
+- `mcdev` `>=9` installed in the project, in the version that `.mcdevrc.json` lists
 
 ## Usage
 
@@ -89,6 +92,21 @@ Severities come from `.mcdevrc.json`, exactly like in mcdev: `options.validation
 
 A rule from `.mcdev-validations.js` that has no setting anywhere in the active block is named once on stderr, so a forgotten rule does not go unnoticed. Set it to `"off"` to silence the notice.
 
+## The mcdev version has to match
+
+Metadata types and built-in rules come from the mcdev package inside your project, not from the one you installed globally. If its version differs from `version` in `.mcdevrc.json`, no mcdev rule runs and the check fails:
+
+```text
+mcdev 10.3.1 is installed in this project, but .mcdevrc.json says 10.3.2. No mcdev rules were run.
+Run "npm install --save-dev --save-exact mcdev@10.3.2" and commit package.json and package-lock.json.
+```
+
+- On the command line the message appears once per project. In the editor and with `--concurrency` it appears on every metadata file.
+- `eslint --suppress-all` cannot hide it.
+- After every `mcdev upgrade`, run the install command with the new version and commit both changes together.
+- Exclude `mcdev` from Dependabot and Renovate: they update `package.json`, but not `.mcdevrc.json`.
+- After installing another version, run "ESLint: Restart ESLint Server" in VS Code.
+
 ## What your rules receive
 
 | Argument             | Value                                                                   |
@@ -117,6 +135,7 @@ Code files are collected the way mcdev hands them to rules during `retrieve`:
 | `.mcdev-validations.js` cannot be loaded (syntax error, missing import, no `validation` export) | error `mcdev/rules-file-error` on every linted file                |
 | `validation()` throws                                                                           | error `mcdev/rules-file-error` on that file                        |
 | `validation()` or `passed()` returns a Promise                                                  | error; the plugin runs synchronously, so rules must be synchronous |
+| installed mcdev differs from `version` in `.mcdevrc.json`                                       | error without a rule ID; no mcdev rule runs                        |
 | `.mcdevrc.json` is not valid JSON                                                               | error `mcdev/config-error`                                         |
 | metadata file is not valid JSON                                                                 | error `mcdev/parse-error`                                          |
 
@@ -138,6 +157,8 @@ The whole file is marked when it has no key or is not valid JSON.
 
 These cases report nothing, so check them when a run is unexpectedly green:
 
+- No `*-meta.json` file is checked at all. The mcdev version is not compared then either.
+- `.mcdevrc.json` has no `version`, so the version is not compared. `mcdev upgrade` adds it.
 - No `.mcdevrc.json` above the file, or no `options.validation.eslint` / `options.validation.deploy` block in it.
 - The file is not below `retrieve/` or `deploy/`, or its type is unknown to the installed mcdev.
 - Only warnings were found: ESLint exits with 0 unless you add `--max-warnings 0`.
@@ -157,69 +178,17 @@ Two things to avoid:
 
 Drop `--max-warnings 0` if warnings should not block the merge.
 
-### GitHub Actions
+### Set it up step by step
 
-`.github/workflows/mcdev-validation.yml`:
+The guides also cover the access rights you need, how to make the check block the merge, and what to ask your administrator for:
 
-```yaml
-name: mcdev validation
-on:
-  pull_request:
-jobs:
-  validate:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx eslint "retrieve/**/*-meta.json" --max-warnings 0
-```
+- [Start here: prepare the project](docs/ci/README.md)
+- [GitHub](docs/ci/github.md)
+- [GitLab](docs/ci/gitlab.md)
+- [Bitbucket](docs/ci/bitbucket.md)
+- [Jenkins, Azure Pipelines and other CI servers](docs/ci/jenkins.md)
 
-`setup-node` registers an ESLint problem matcher, so findings appear as annotations in the pull request. To block merging, mark the `validate` job as a required status check in the branch protection rule.
-
-### GitLab CI
-
-`.gitlab-ci.yml`, with findings shown in the merge request widget through a Code Quality report (`npm install --save-dev eslint-formatter-gitlab`):
-
-```yaml
-mcdev-validation:
-  image: node:24
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  script:
-    - npm ci
-    - npx eslint "retrieve/**/*-meta.json" --max-warnings 0 --format gitlab
-  artifacts:
-    when: always
-    reports:
-      codequality: gl-codequality.json
-```
-
-The job also runs on the default branch, because GitLab compares the merge request's report with the one from the target branch. The widget lists only findings the merge request adds; the job log lists all of them. To block merging, enable "Pipelines must succeed" in the project's merge request settings.
-
-### Bitbucket Pipelines
-
-`bitbucket-pipelines.yml`, with findings shown as failed tests of the pipeline (`npm install --save-dev eslint-formatter-junit`):
-
-```yaml
-image: node:24
-pipelines:
-  pull-requests:
-    '**':
-      - step:
-          name: mcdev validation
-          script:
-            - npm ci
-            - npx eslint "retrieve/**/*-meta.json" --max-warnings 0 --format junit --output-file test-results/eslint.xml
-```
-
-Bitbucket picks up JUnit files in `test-results/` on its own and lists the findings in the Tests tab of the pipeline; with `--output-file` they are not printed to the log. To block merging, add a merge check that requires a passing build.
+They set up [`eslint-plugin-sfmc`](https://www.npmjs.com/package/eslint-plugin-sfmc) in the same step, so that AMPscript and SSJS are checked as well.
 
 ## VS Code
 

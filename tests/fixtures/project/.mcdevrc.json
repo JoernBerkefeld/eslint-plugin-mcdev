@@ -72,6 +72,5 @@
     "directories": {
         "retrieve": "retrieve/",
         "deploy": "deploy/"
-    },
-    "version": "9.0.0"
+    }
 }
