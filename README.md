@@ -83,12 +83,12 @@ Severities come from `.mcdevrc.json`, exactly like in mcdev: `options.validation
 }
 ```
 
-| Setting in `.mcdevrc.json` | ESLint result                                        |
-| -------------------------- | ---------------------------------------------------- |
-| `error`                    | error                                                |
-| `fix`                      | error (the plugin reports, it does not change files) |
-| `warn`                     | warning                                              |
-| `off` or not set           | rule does not run                                    |
+| Setting in `.mcdevrc.json` | ESLint result                                    |
+| -------------------------- | ------------------------------------------------ |
+| `error`                    | error                                            |
+| `fix`                      | error ([why](#why-eslint---fix-changes-nothing)) |
+| `warn`                     | warning                                          |
+| `off` or not set           | rule does not run                                |
 
 A rule from `.mcdev-validations.js` that has no setting anywhere in the active block is named once on stderr, so a forgotten rule does not go unnoticed. Set it to `"off"` to silence the notice.
 
@@ -210,11 +210,31 @@ No extra extension is needed, only the standard [ESLint extension](https://marke
 
 Avoid a top-level `{ ignores: ['retrieve/**'] }` object without a `files` key in your ESLint config. That is a global ignore and also switches this plugin off for `retrieve/`. Put `ignores` inside the config objects it is meant for.
 
+## Why `eslint --fix` changes nothing
+
+The plugin finds problems, but it never changes your files. That is on purpose:
+
+- **The item lives in Marketing Cloud.** The files under `retrieve/` are only a copy of it. If ESLint changed the copy, the check would turn green while the business unit still has the problem. The next `mcdev retrieve` would bring the old version back.
+- **ESLint cannot update Marketing Cloud.** It only reads and writes files on your computer. The problem is solved when the change is deployed, and that is mcdev's job.
+- **A changed file is not always enough.** If you edit a key in the file and deploy it, mcdev creates a second item instead of renaming the first one.
+- **Most fixes need a decision.** Only you know what a good key or the right folder is.
+
+How to fix a finding:
+
+1. Correct the item in Marketing Cloud and run `mcdev retrieve`, or correct the file and run `mcdev deploy`.
+2. To change a key, leave the file as it is and let mcdev rename the item, for example `mcdev deploy MyProject/DEV -m dataExtension:oldKey --changeKeyValue=newKey`. The key of an existing journey cannot be changed.
+3. Retrieve the item again and commit the files. The check is green because the problem is really gone.
+
+mcdev has its own `--fix` option, which can do more because it works with Marketing Cloud:
+
+- **Built-in rules** do not repair anything. mcdev skips the item, so it is not saved or not deployed.
+- **Your own rules** can have a `fix()` function that changes the item. With `mcdev deploy --fix` the corrected item goes to Marketing Cloud. With `mcdev retrieve --fix` only the file on your computer is corrected, and you still have to deploy it.
+
 ## Differences from mcdev
 
-- **Code is always passed.** mcdev hands code to rules during `retrieve` only; during `deploy` and `buildDefinition` rules get `null`. The plugin reads the code files for every linted file, so code rules also run on `deploy/`.
-- **A rule that throws is an error.** mcdev logs the error and continues with the item.
-- **No autofix.** `fix()` is not connected to `eslint --fix`.
+- **Code is always passed.** Older mcdev versions hand code to rules during `retrieve` only; during `deploy` and `buildDefinition` rules get `null` there. The plugin reads the code files for every linted file.
+- **A rule that throws is always an error.** In mcdev that depends on the level of the rule, and older versions only log it.
+- **No autofix.** `fix()` is not connected to `eslint --fix`, see [the reasons](#why-eslint---fix-changes-nothing).
 - **Synchronous rules only.** mcdev awaits `validation()` and `passed()`; an ESLint processor cannot.
 - **Built-in rules are a copy.** `noGuidKeys`, `noRootFolder` and `noAmpscriptHtmlTag` are mirrored from mcdev, and a test compares them with the installed mcdev on every run.
 
