@@ -120,7 +120,21 @@ Code files are collected the way mcdev hands them to rules during `retrieve`:
 | `.mcdevrc.json` is not valid JSON                                                               | error `mcdev/config-error`                                         |
 | metadata file is not valid JSON                                                                 | error `mcdev/parse-error`                                          |
 
-Rule IDs are `mcdev/<ruleName>`, for example `mcdev/keySuffix`. Messages point at the item's key field. A rule's `console.log` output is sent to stderr, so `--format json` output stays valid.
+Rule IDs are `mcdev/<ruleName>`, for example `mcdev/keySuffix`. A rule's `console.log` output is sent to stderr, so `--format json` output stays valid.
+
+### Which attribute is marked
+
+A message marks the attribute that made the rule fail, for example `"entryMode": "NotSet"`. Your rules do not have to do anything for that: after a rule failed, the plugin runs it again on a copy of the item, records which attributes it reads and hides them from the rule to see which one makes the difference. This does not change which rules fail.
+
+It is a best guess. To help it, name the attribute in `failedMsg`, for example `Set entryMode to MultipleEntries`.
+
+The item's key is marked instead, for example `"key": "Welcome"`, when
+
+- the attribute is missing at the top level of the item,
+- the problem is in a code file, for example AMPscript in an `.html` file,
+- the rule works on a copy made with `structuredClone()`, or reads no attribute in `passed()`.
+
+The whole file is marked when it has no key or is not valid JSON.
 
 These cases report nothing, so check them when a run is unexpectedly green:
 

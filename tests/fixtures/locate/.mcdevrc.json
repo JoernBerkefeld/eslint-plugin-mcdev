@@ -1,0 +1,20 @@
+{
+    "options": {
+        "validation": {
+            "deploy": {
+                "entryMode": "error",
+                "skippedEntryMode": "error",
+                "noMultipart": "warn",
+                "cloned": "error",
+                "noTestItems": "error",
+                "noPrimaryKeys": "error",
+                "retention": "error",
+                "onlyCode": "error",
+                "stripsComments": "error",
+                "needsFooter": "error",
+                "usesSharedItem": "error",
+                "walksActivities": "error"
+            }
+        }
+    }
+}

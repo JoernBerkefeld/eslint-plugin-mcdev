@@ -186,10 +186,11 @@ test('invalid .mcdevrc.json is an error instead of a silent pass', () => {
     assert.equal(messages[0].severity, 2);
 });
 
-test('messages point at the key field of the item', () => {
+test('messages mark the key field when the problem is in a code file', () => {
     const [message] = lintProject('query', 'Q_DEV.query-meta.json');
-    assert.equal(message.line, 2);
-    assert.equal(message.column, 5);
+    assert.deepEqual([message.line, message.column], [2, 5]);
+    assert.equal(message.endLine, 2);
+    assert.ok(message.endColumn > 6);
 });
 
 test('custom rules without a setting are named once on stderr', () => {

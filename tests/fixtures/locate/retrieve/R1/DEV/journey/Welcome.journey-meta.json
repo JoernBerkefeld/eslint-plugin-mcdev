@@ -1,0 +1,23 @@
+{
+    "key": "Welcome",
+    "name": "Welcome",
+    "definitionType": "Multistep",
+    "entryMode": "NotSet",
+    "activities": [
+        {
+            "key": "EMAIL-1",
+            "type": "EMAILV2",
+            "configurationArguments": {
+                "triggeredSend": { "isMultipart": false }
+            }
+        },
+        {
+            "key": "EMAIL-2",
+            "last": true,
+            "type": "EMAILV2",
+            "configurationArguments": {
+                "triggeredSend": { "isMultipart": true }
+            }
+        }
+    ]
+}

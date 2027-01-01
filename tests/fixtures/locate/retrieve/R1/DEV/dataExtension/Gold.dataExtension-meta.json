@@ -1,0 +1,10 @@
+{
+    "CustomerKey": "Gold",
+    "Name": "Gold_test",
+    "folder": "Data Extensions/Gold",
+    "Fields": [
+        { "Name": "Email", "IsPrimaryKey": false },
+        { "Name": "Id", "IsPrimaryKey": true },
+        { "Name": "Status", "IsPrimaryKey": false }
+    ]
+}
